@@ -1,0 +1,114 @@
+# .gitignore file by Codex
+
+# Build directories (use these for future extensionless executables).
+build/
+bin/
+obj/
+cmake-build-*/
+
+# C/C++ dependencies, objects, precompiled headers, and libraries.
+*.d
+*.o
+*.obj
+*.lo
+*.slo
+*.gch
+*.pch
+*.a
+*.lib
+*.la
+*.lai
+*.so
+*.so.*
+*.dylib
+*.dll
+
+# Executables and loadable modules.
+*.exe
+*.out
+*.app
+*.elf
+*.ko
+*.mod
+*.smod
+*.mod.c
+Module.symvers
+modules.order
+
+# Existing extensionless Makefile targets.
+# Add a specific path here if a future lab builds outside build/ or bin/.
+/Lab3/myshell
+/Lab4/producer
+/Lab4/consumer
+
+# Generated CMake files.
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+
+# Debugging, profiling, and coverage output.
+*.dSYM/
+*.pdb
+*.ilk
+*.gcda
+*.gcno
+*.gcov
+*.profraw
+*.profdata
+core
+core.[0-9]*
+vgcore.*
+gmon.out
+
+# Runtime logs and temporary files; includes shell.log.
+*.log
+*.tmp
+*.temp
+*.pid
+# Lab 2 directory snapshots.
+directory-info.*
+
+# Git merge-tool backups.
+*.orig
+*.BACKUP.*
+*.BASE.*
+*.LOCAL.*
+*.REMOTE.*
+*_BACKUP_*.txt
+*_BASE_*.txt
+*_LOCAL_*.txt
+*_REMOTE_*.txt
+
+# Editors: retain reusable VS Code configuration in every lab.
+**/.vscode/*
+!**/.vscode/settings.json
+!**/.vscode/tasks.json
+!**/.vscode/launch.json
+!**/.vscode/extensions.json
+!**/.vscode/*.code-snippets
+.history/
+.ionide
+*.vsix
+*.swp
+*.swo
+*~
+
+# Python tooling, if used by future labs or verification scripts.
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Linux filesystem and desktop metadata.
+.fuse_hidden*
+.directory
+.Trash-*
+.nfs*
+
+# Windows/macOS metadata from a shared working tree.
+[Dd]esktop.ini
+Thumbs.db
+.DS_Store
+._*
