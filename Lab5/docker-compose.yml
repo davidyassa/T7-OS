@@ -1,0 +1,50 @@
+services:
+  db:
+    build: ./db
+    image: davidyassa/lab5-db
+    env_file:
+      - .env.example  # use .env.exmaple whenever .env isn't present
+      - path: .env
+        required: false
+    volumes:
+      - db-data:/var/lib/mysql
+    networks:
+      - lab5-net
+    healthcheck:
+      test: [ "CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build: ./backend
+    image: davidyassa/lab5-backend
+    env_file:
+      - .env.example
+      - path: .env
+        required: false
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./exports:/app/data
+    networks:
+      - lab5-net
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    image: davidyassa/lab5-frontend
+    ports:
+      - "5173:5173"
+    networks:
+      - lab5-net
+    depends_on:
+      - backend
+
+networks:
+  lab5-net:
+
+volumes:
+  db-data:
