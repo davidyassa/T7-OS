@@ -1,8 +1,8 @@
 # Operating Systems Labs
 
-Term 7 university labs in Bash and C++.
+Term 7 university labs in Bash, C++, and Docker.
 
-Requires Linux, Bash, GNU Make, and a C++17 compiler. Commands run from the repository root.
+Requires Linux, Bash, GNU Make, and a C++17 compiler. Lab 5 requires Docker with the Compose plugin. Commands run from the repository root.
 
 ## Lab 2 - Directory monitoring and file quarantine
 
@@ -34,3 +34,13 @@ bash Lab2/restore.sh /path/to/watch /path/to/quarantine
 ```
 
 Stop Lab 4 processes with Ctrl+C.
+
+## Lab 5 - Containerized 3-tier web app
+
+MySQL database, Node.js API, and React (Vite) frontend, each in its own container.
+
+- Run: `docker compose -f Lab5/docker-compose.yml up -d --build`
+- Open the app at http://localhost:5173; the API is at http://localhost:3000/users.
+- Stop with `docker compose -f Lab5/docker-compose.yml down` (add `-v` to also delete the database volume).
+
+Settings come from `Lab5/.env.example`; create `Lab5/.env` to override them. "Save Users to CSV" writes to `Lab5/exports/users_dump.csv` on the host. Published images are listed in `Lab5/REPORT.md`.
