@@ -22,6 +22,7 @@ Schedule simulateFeedback(const std::vector<Process>& processes, int horizon, bo
     std::size_t nextArrival = 0;
     const auto admitArrivals = [&](int time) {
         while (nextArrival < processes.size() && processes[nextArrival].arrival <= time) {
+            // New arrivals start at the highest priority.
             ready[0].push_back(static_cast<int>(nextArrival));
             ++nextArrival;
         }
@@ -47,7 +48,7 @@ Schedule simulateFeedback(const std::vector<Process>& processes, int horizon, bo
 
         int quantum = 1;
         if (growingQuantum) {
-            // Limit large powers to the remaining horizon before shifting.
+            // The quantum is 2^level. If it would overflow, the horizon already bounds the slice.
             quantum = level < std::numeric_limits<int>::digits ? 1 << level : horizon - time;
         }
         const int slice = std::min({quantum, remaining[current], horizon - time});
@@ -58,8 +59,9 @@ Schedule simulateFeedback(const std::vector<Process>& processes, int horizon, bo
         if (remaining[current] == 0) {
             schedule.finish[current] = time;
         } else if (time < horizon) {
-            // Arrivals join the top queue before the current process is requeued.
+            // Count new arrivals when deciding whether another process is ready.
             admitArrivals(time);
+            // A process keeps its level when it has the CPU to itself.
             const int nextLevel = ready.empty() ? level : level + 1;
             ready[nextLevel].push_back(current);
         }
@@ -100,6 +102,7 @@ Schedule simulateAging(const std::vector<Process>& processes, int horizon, int q
             continue;
         }
 
+        // Age the waiting queue, then reset and requeue the last runner.
         for (int process : ready) {
             ++priority[process];
         }

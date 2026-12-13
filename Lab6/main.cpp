@@ -1,10 +1,4 @@
-/*Input parsing + dispatch + Policies 1-5
- * 1 FCFS
- * 2 RR
- * 3 SPN
- * 4 SRT
- * 5 HRRN
- */
+// Input parsing, policy dispatch, and schedulers for policies 1–5.
 
 #include "scheduler.hpp"
 #include <cctype>
@@ -17,7 +11,7 @@
 #include <climits>
 
 namespace lab6 {
-//policy 1: FCFS (non preemptive)
+// FCFS runs each process to completion in arrival order. Input order breaks ties.
 Schedule simulateFCFS(const std::vector<Process>& processes, int horizon) {
     Schedule schedule(horizon, processes.size());
     int time = 0;
@@ -26,6 +20,7 @@ Schedule simulateFCFS(const std::vector<Process>& processes, int horizon) {
             time = processes[i].arrival;
         if (time >= horizon)
             break;
+        // Record only ticks before the horizon and keep the full completion time.
         const int end = std::min(time + processes[i].serviceOrPriority, horizon);
         std::fill(schedule.running.begin() + time, schedule.running.begin() + end,
                   static_cast<int>(i));
@@ -34,7 +29,7 @@ Schedule simulateFCFS(const std::vector<Process>& processes, int horizon) {
     }
     return schedule;
 }
-//policy 2: round robin
+// Round robin gives each ready process up to one quantum per turn.
 Schedule simulateRR(const std::vector<Process>&processes,int horizon,int quantum){
     Schedule schedule(horizon, processes.size());
     std::vector<int> remaining(processes.size());
@@ -65,7 +60,8 @@ Schedule simulateRR(const std::vector<Process>&processes,int horizon,int quantum
                   schedule.running.begin()+time +slice,p);
         remaining[p] -=slice;
         time += slice;
-        admit(time); // arrivals during
+        // Arrivals through the end of this slice join the queue before the runner returns.
+        admit(time);
         if (remaining[p] == 0)
             schedule.finish[p] = time;
         else if (time < horizon)
@@ -73,7 +69,8 @@ Schedule simulateRR(const std::vector<Process>&processes,int horizon,int quantum
     }
     return schedule;
 }
-//policy 3: spn (non preemptive shortest process next)
+// SPN chooses the shortest ready job and runs it to completion.
+// A strict comparison keeps the first job in input order when service times tie.
 Schedule simulateSPN(const std::vector<Process>& processes,int horizon) {
     Schedule schedule(horizon,processes.size());
     std::vector<bool> done(processes.size(),false);
@@ -89,7 +86,7 @@ Schedule simulateSPN(const std::vector<Process>& processes,int horizon) {
                 best = static_cast<int>(i);
         }
         if (best == -1) {
-            //jump to next arrival
+            // Leave the intervening ticks idle and resume at the next arrival.
             int next=INT_MAX;
             for (std::size_t i = 0;i<processes.size();++i)
                 if (!done[i]&&processes[i].arrival > time)
@@ -110,7 +107,8 @@ Schedule simulateSPN(const std::vector<Process>& processes,int horizon) {
     }
     return schedule;
 }
-//policy 4: srt (preemptive shortest remaining time)
+// SRT picks the shortest remaining job at every tick, so new arrivals can preempt.
+// Equal remaining times are resolved in input order.
 Schedule simulateSRT(const std::vector<Process>& processes, int horizon) {
     Schedule schedule(horizon, processes.size());
     std::vector<int> remaining(processes.size());
@@ -130,12 +128,13 @@ Schedule simulateSRT(const std::vector<Process>& processes, int horizon) {
         schedule.running[time]=best;
         --remaining[best];
         if (remaining[best]==0)
-            schedule.finish[best] = time + 1;
+            schedule.finish[best] = time + 1;  // This tick ends at time + 1.
     }
     return schedule;
 }
 
-//policy 5: HRRN (non preemptive highest response ratio next)
+// HRRN runs the ready job with the highest response ratio to completion.
+// The ratio is (waiting time + service time) / service time. Input order breaks ties.
 Schedule simulateHRRN(const std::vector<Process>& processes,int horizon) {
     Schedule schedule(horizon, processes.size());
     std::vector<bool> done(processes.size(),false);
@@ -177,7 +176,6 @@ Schedule simulateHRRN(const std::vector<Process>& processes,int horizon) {
 }
 
 }  // namespace lab6
-//input parsing an' dispatch
 static std::string trim(const std::string& s) {
     std::size_t b=0;
     while (b < s.size() && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
@@ -193,6 +191,7 @@ int main() {
     std::getline(std::cin, mode);
     mode = trim(mode);
 
+    // Each policy entry is an ID, optionally followed by a hyphen and a quantum.
     std::string policyLine;
     std::getline(std::cin, policyLine);
     std::vector<Policy> policies;
@@ -218,7 +217,7 @@ int main() {
     int horizon = 0;
     int n = 0;
     std::cin >> horizon >> n;
-    std::cin.ignore();  // rest of line
+    std::cin.ignore();  // Skip the newline before reading process records.
     std::vector<Process> processes(n);
     for (int i = 0; i < n; ++i) {
         std::string line;
@@ -236,7 +235,7 @@ int main() {
     }
 
     for (const Policy& pol : policies) {
-        Schedule schedule(horizon, processes.size());// default empty
+        Schedule schedule(horizon, processes.size());
         switch (pol.id) {
             case 1: schedule=simulateFCFS(processes, horizon); break;
             case 2: schedule=simulateRR(processes, horizon, pol.quantum); break;

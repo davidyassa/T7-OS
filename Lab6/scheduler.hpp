@@ -6,7 +6,7 @@
 
 namespace lab6 {
 
-// Keep processes in input order, including ties in arrival time.
+// Inputs are ordered by arrival time. Keep input order for equal arrivals.
 struct Process {
     char name;
     int arrival;
@@ -24,7 +24,7 @@ struct Schedule {
 
     // running[t] is the input index on the CPU during [t, t+1), or -1 if idle.
     std::vector<int> running;
-    // finish[i] is the exclusive completion time, or -1 if unfinished.
+    // finish[i] is the time after the final tick, or -1 if no finish time was recorded.
     std::vector<int> finish;
 };
 

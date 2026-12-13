@@ -2,30 +2,71 @@
 
 ## Build and run
 
-From the `Lab6` directory, build the combined program with `make` once the Makefile and driver are in place. The executable reads valid input from standard input and writes its output to standard output.
+Run these commands from the parent of `9299-9284-lab6/`. You need GNU Make and `g++` with C++17 support.
 
-```sh
-make
-./lab6 < testcases/07a-input.txt
-diff -u testcases/07a-output.txt <(./lab6 < testcases/07a-input.txt)
+```bash
+make -C 9299-9284-lab6/
+./9299-9284-lab6/lab6 < 9299-9284-lab6/input.txt
 ```
 
-The `diff` command uses Bash process substitution. An empty diff means the output matches the sample exactly.
+The program reads from standard input and prints the result to standard output. Save the example below as `9299-9284-lab6/input.txt` before running it.
 
-Run the whole supplied suite from Bash after building the combined program.
+```text
+trace
+1,2-2
+8
+2
+A,0,3
+B,1,2
+```
+
+The first four lines give the output mode (`trace` or `stats`), a comma-separated list of policy IDs, the simulation horizon in ticks, and the number of processes. `2-2` selects Round Robin with a two-tick quantum. Round Robin (`2`) and Aging (`8`) require a positive quantum after the hyphen.
+
+Each process line contains a single-character name, arrival time, and service time. List processes in nondecreasing arrival order. For Aging, use `trace` mode and provide the starting priority in the third field.
+
+## Test the final version
+
+Run these commands in Bash from the parent of `9299-9284-lab6/`. They use `diff` and the supplied test files. If `testcases/` is alongside `9299-9284-lab6/`, set `test_dir=testcases/` instead.
+
+```bash
+test_dir=9299-9284-lab6/testcases
+```
+
+### Check one test case
 
 ```bash
 (
     set -o pipefail
-    for input in testcases/*-input.txt; do
-        ./lab6 < "$input" | diff -u "${input%-input.txt}-output.txt" - || exit 1
-    done
+    make -C 9299-9284-lab6/ || exit 1
+    ./9299-9284-lab6/lab6 < "$test_dir/07d-input.txt" | diff -u "$test_dir/07d-output.txt" -
 )
 ```
 
+Case `07d` checks statistics for several scheduling policies, including SRT. If the command exits successfully and `diff` prints nothing, the output matches exactly.
+
+### Run all supplied tests
+
+```bash
+(
+    set -o pipefail
+    make -C 9299-9284-lab6/ || exit 1
+    count=0
+    for input in "$test_dir"/*-input.txt; do
+        if ! ./9299-9284-lab6/lab6 < "$input" | diff -u "${input%-input.txt}-output.txt" -; then
+            printf 'FAIL %s\n' "$input" >&2
+            exit 1
+        fi
+        count=$((count + 1))
+    done
+    printf 'PASS: %d test cases\n' "$count"
+)
+```
+
+The suite checks trace and statistics output against the expected files. A successful run ends with `PASS: 36 test cases`. On failure, the loop reports the input file and exits with a nonzero status.
+
 ## Scheduler interface
 
-`scheduler.hpp` is the proposed interface for both halves. The driver passes processes in input order, with service time in the third field for policies 1–7 or initial priority for Aging. It passes the parsed horizon and Aging quantum to the scheduler, then passes the returned `Schedule` to `printTrace` or `printStats`. The Makefile should compile and link `feedback.cpp` and `output.cpp` with the driver and policies 1–5. The Person 2 sources were tested with C++17.
+`scheduler.hpp` defines the shared interface. The driver passes processes in input order, with service time in the third field for policies 1–7 or initial priority for Aging. It passes the parsed horizon and Aging quantum to the scheduler, then passes the returned `Schedule` to `printTrace` or `printStats`.
 
 Each run gets its own `Schedule`. `running[t]` holds the process index for the tick starting at `t`, and `finish[i]` is the instant after process `i`'s last tick. For example, a process that runs during ticks 0, 1, and 2 finishes at 3. The trace shows ticks 0 through `horizon - 1` and prints `horizon` as the final time marker.
 

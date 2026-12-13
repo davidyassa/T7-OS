@@ -31,6 +31,7 @@ void printTrace(std::ostream& out, Policy policy,
     }
     trace << '\n' << separator << '\n';
 
+    // A row is blank outside the process's lifetime. During it, '*' means running and '.' means waiting.
     for (std::size_t i = 0; i < processes.size(); ++i) {
         trace << std::setw(6) << processes[i].name;
         for (std::size_t tick = 0; tick < horizon; ++tick) {
@@ -79,6 +80,7 @@ void printStats(std::ostream& out, Policy policy,
         ++finished;
     }
 
+    // Show a mean only when every process has a completion time.
     const auto writeMean = [&](double total) {
         if (finished != 0 && finished == processes.size()) {
             stats << std::setw(5) << total / finished;

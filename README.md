@@ -44,3 +44,7 @@ MySQL database, Node.js API, and React (Vite) frontend, each in its own containe
 - Stop with `docker compose -f Lab5/docker-compose.yml down` (add `-v` to also delete the database volume).
 
 Settings come from `Lab5/.env.example`; create `Lab5/.env` to override them. "Save Users to CSV" writes to `Lab5/exports/users_dump.csv` on the host. Published images are listed in `Lab5/REPORT.md`.
+
+## Lab 6 - CPU scheduling
+
+Build with `make -C Lab6`. See the Lab 6 README for the input format, an example run, and instructions for all 36 supplied tests. [Lab 6 README](Lab6/README.md#build-and-run)
