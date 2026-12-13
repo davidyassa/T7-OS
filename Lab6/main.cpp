@@ -130,7 +130,7 @@ Schedule simulateSRT(const std::vector<Process>& processes, int horizon) {
         schedule.running[time]=best;
         --remaining[best];
         if (remaining[best]==0)
-            schedule.finish[best]=time++;
+            schedule.finish[best] = time + 1;
     }
     return schedule;
 }
