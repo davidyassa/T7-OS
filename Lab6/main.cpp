@@ -6,349 +6,253 @@
  * 5 HRRN
  */
 
-#include <bits/stdc++.h>
-using namespace std;
+#include "scheduler.hpp"
+#include <cctype>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <queue>
+#include <algorithm>
+#include <climits>
 
-global state
-
-string mode;
-vector<pair<int,int>> algorithms; // {policy_id, quantum}  (quantum=-1 if none)
-int last_instant;
-int process_count;
-
-struct Process {
-    string name;
-    int arrival;
-    int service;    //for policies 1-7
-    int priority;   //for aging
-};
-
-vector<Process> processes;
-
-//timeline: timeline[t][p] = '*' running, '.' ready, ' ' empty
-vector<vector<char>> timeline;
-vector<int> finish_time;
-vector<int> turnaround;
-vector<double> norm_turn;
-
-/*utility*/
-void reset_state() {
-    timeline.assign(last_instant + 1, vector<char>(process_count, ' '));
-    finish_time.assign(process_count, -1);
-    turnaround.assign(process_count, 0);
-    norm_turn.assign(process_count, 0.0);
-}
-
-void fill_waiting_dots() {
-    for (int p = 0; p < process_count; ++p) {
-        for (int t = processes[p].arrival; t < finish_time[p]; ++t) {
-            if (timeline[t][p] != '*')
-                timeline[t][p] = '.';
-        }
-    }
-}
-
-void FCFS() {
+namespace lab6 {
+//policy 1: FCFS (non preemptive)
+Schedule simulateFCFS(const std::vector<Process>& processes, int horizon) {
+    Schedule schedule(horizon, processes.size());
     int time = 0;
-    for (int i = 0; i < process_count; ++i) {
-        int arr = processes[i].arrival;
-        int srv = processes[i].service;
-
-        if (time < arr) time = arr; // cpu idle till arrival
-
-        for (int t = time; t < time + srv; ++t)
-            if (t <= last_instant)
-                timeline[t][i] = '*';
-
-        finish_time[i] = time + srv;
-        turnaround[i]  = finish_time[i] - arr;
-        norm_turn[i]   = (double)turnaround[i] / srv;
-
-        time += srv;
-    }
-    fill_waiting_dots();
-}
-
-void RR(int quantum) {/*round robin*/
-    queue<int> q;
-    vector<int> remaining(process_count);
-    for (int i = 0; i < process_count; ++i)
-        remaining[i] = processes[i].service;
-
-    int time = 0;
-    int next_arrival = 0;
-
-    // push processes that arrive at time 0
-    while (next_arrival < process_count && processes[next_arrival].arrival <= time) {
-        q.push(next_arrival++);
-    }
-
-    while (time <= last_instant) {
-        if (q.empty()) {
-            // jump to next arrival if any
-            if (next_arrival < process_count) {
-                time = processes[next_arrival].arrival;
-                while (next_arrival < process_count && processes[next_arrival].arrival <= time)
-                    q.push(next_arrival++);
-                continue;
-            }
+    for (std::size_t i = 0; i < processes.size(); ++i) {
+        if (time < processes[i].arrival)
+            time = processes[i].arrival;
+        if (time >= horizon)
             break;
-        }
-        int p = q.front(); q.pop();
-        int run = min(quantum, remaining[p]);
-        for (int t = 0; t<run;++t) {
-            if (time > last_instant) break;
-            timeline[time][p] = '*';
-            remaining[p]--;
-            time++;
-            // new arrivalss during this quantum
-            while (next_arrival < process_count &&processes[next_arrival].arrival <= time)
-                q.push(next_arrival++);
-        }
-        if (remaining[p]>0)
-            q.push(p);
-        else {
-            finish_time[p]=time;
-            turnaround[p]=finish_time[p]-processes[p].arrival;
-            norm_turn[p]=(double)turnaround[p] /processes[p].service;
-        }
+        const int end = std::min(time + processes[i].serviceOrPriority, horizon);
+        std::fill(schedule.running.begin() + time, schedule.running.begin() + end,
+                  static_cast<int>(i));
+        schedule.finish[i] = time + processes[i].serviceOrPriority;
+        time = schedule.finish[i];
     }
-    fill_waiting_dots();
+    return schedule;
 }
-
-void SPN() {/*non preemptive SJF*/
-    vector<bool> done(process_count, false);
-    int completed = 0;
+//policy 2: round robin
+Schedule simulateRR(const std::vector<Process>&processes,int horizon,int quantum){
+    Schedule schedule(horizon, processes.size());
+    std::vector<int> remaining(processes.size());
+    for (std::size_t i=0;i<processes.size();++i)
+        remaining[i] =processes[i].serviceOrPriority;
+    std::queue<int> q;
+    std::size_t nextArrival = 0;
     int time = 0;
-
-    while (completed < process_count) {
-        int best = -1;
-        for (int i = 0; i < process_count; ++i) {
-            if (done[i] || processes[i].arrival > time) continue;
-            if (best==-1||processes[i].service < processes[best].service)
-                best=i;
+    auto admit = [&](int t) {
+        while (nextArrival<processes.size()&&processes[nextArrival].arrival <= t){
+            q.push(static_cast<int>(nextArrival));
+            ++nextArrival;
         }
-        if (best==-1) {//idle
-            time++;
+    };
+    admit(0);
+    while (time<horizon) {
+        if (q.empty()){
+            if (nextArrival==processes.size())
+                break;
+            time =processes[nextArrival].arrival;
+            admit(time);
             continue;
         }
-
-        int srv=processes[best].service;
-        for (int t=time; t < time + srv;++t)
-            if (t <= last_instant)
-                timeline[t][best]='*';
-        finish_time[best]= time+srv;
-        turnaround[best]= finish_time[best] - processes[best].arrival;
-        norm_turn[best]= (double)turnaround[best] / srv;
-        done[best] =true;
-        completed++;
-        time += srv;
+        int p = q.front();
+        q.pop();
+        int slice = std::min({quantum, remaining[p], horizon-time});
+        std::fill(schedule.running.begin()+time,
+                  schedule.running.begin()+time +slice,p);
+        remaining[p] -=slice;
+        time += slice;
+        admit(time); // arrivals during
+        if (remaining[p] == 0)
+            schedule.finish[p] = time;
+        else if (time < horizon)
+            q.push(p);
     }
-    fill_waiting_dots();
+    return schedule;
 }
-
-
-void SRT() { /*preemptive SJF*/
-    vector<int> remaining(process_count);
-    for (int i = 0; i < process_count; ++i)
-        remaining[i] = processes[i].service;
-
-    vector<bool> done(process_count, false);
-    int completed = 0;
-
-    for (int time = 0; time <= last_instant && completed < process_count; ++time) {
+//policy 3: spn (non preemptive shortest process next)
+Schedule simulateSPN(const std::vector<Process>& processes,int horizon) {
+    Schedule schedule(horizon,processes.size());
+    std::vector<bool> done(processes.size(),false);
+    int completed=0;
+    int time =0;
+    while (completed < static_cast<int>(processes.size())&&time<horizon) {
         int best = -1;
-        for (int i = 0; i < process_count; ++i) {
-            if (done[i] || processes[i].arrival > time || remaining[i] == 0) continue;
-            if (best == -1 || remaining[i] < remaining[best])
-                best = i;
+        for (std::size_t i = 0; i<processes.size(); ++i) {
+            if (done[i] || processes[i].arrival > time)
+                continue;
+            if (best == -1 ||
+                processes[i].serviceOrPriority < processes[best].serviceOrPriority)
+                best = static_cast<int>(i);
         }
-
-        if (best == -1) continue;// idle
-
-        timeline[time][best] = '*';
-        remaining[best]--;
-
-        if (remaining[best] == 0) {
-            finish_time[best] = time + 1;
-            turnaround[best]  = finish_time[best] - processes[best].arrival;
-            norm_turn[best]   = (double)turnaround[best] / processes[best].service;
-            done[best] = true;
-            completed++;
+        if (best == -1) {
+            //jump to next arrival
+            int next=INT_MAX;
+            for (std::size_t i = 0;i<processes.size();++i)
+                if (!done[i]&&processes[i].arrival > time)
+                    next = std::min(next, processes[i].arrival);
+            if (next==INT_MAX)
+                break;
+            time= next;
+            continue;
         }
+        const int srv=processes[best].serviceOrPriority;
+        const int end =std::min(time+ srv,horizon);
+        std::fill(schedule.running.begin()+time,
+                  schedule.running.begin() + end,best);
+        schedule.finish[best] = time + srv;
+        done[best]=true;
+        ++completed;
+        time +=srv;
     }
-    fill_waiting_dots();
+    return schedule;
+}
+//policy 4: srt (preemptive shortest remaining time)
+Schedule simulateSRT(const std::vector<Process>& processes, int horizon) {
+    Schedule schedule(horizon, processes.size());
+    std::vector<int> remaining(processes.size());
+    for (std::size_t i = 0; i < processes.size(); ++i)
+        remaining[i] = processes[i].serviceOrPriority;
+
+    for (int time = 0; time < horizon; ++time) {
+        int best = -1;
+        for (std::size_t i = 0; i < processes.size(); ++i) {
+            if (processes[i].arrival > time || remaining[i] <= 0)
+                continue;
+            if (best == -1 || remaining[i] < remaining[best])
+                best = static_cast<int>(i);
+        }
+        if (best == -1)
+            continue;
+        schedule.running[time]=best;
+        --remaining[best];
+        if (remaining[best]==0)
+            schedule.finish[best]=time++;
+    }
+    return schedule;
 }
 
-void HRRN() {
-    vector<bool> done(process_count, false);
-    int completed = 0;
-    int time = 0;
-    while (completed<process_count){
-        int best=-1;
-        double best_rr=-1.0;
-        for (int i = 0; i < process_count; ++i) {
-            if (done[i] || processes[i].arrival > time) continue;
-            int wait = time - processes[i].arrival;
-            double rr = (wait + processes[i].service) * 1.0 / processes[i].service;
-            if (rr >best_rr) {
-                best_rr =rr;
-                best = i;
+//policy 5: HRRN (non preemptive highest response ratio next)
+Schedule simulateHRRN(const std::vector<Process>& processes,int horizon) {
+    Schedule schedule(horizon, processes.size());
+    std::vector<bool> done(processes.size(),false);
+    int completed =0;
+    int time=0;
+    while (completed<static_cast<int>(processes.size()) && time < horizon) {
+        int best =-1;
+        double bestRR =-1.0;
+        for (std::size_t i = 0; i<processes.size(); ++i) {
+            if (done[i] || processes[i].arrival > time)
+                continue;
+            const int wait = time - processes[i].arrival;
+            const double rr =(wait + processes[i].serviceOrPriority)* 1.0 /processes[i].serviceOrPriority;
+            if (rr > bestRR) {
+                bestRR=rr;
+                best =static_cast<int>(i);
             }
         }
         if (best==-1) {
-            time++;
+            int next =INT_MAX;
+            for (std::size_t i = 0;i<processes.size();++i)
+                if (!done[i] && processes[i].arrival >time)
+                    next = std::min(next, processes[i].arrival);
+            if (next == INT_MAX)
+                break;
+            time = next;
             continue;
         }
-        int srv = processes[best].service;
-        for (int t = time; t < time + srv; ++t)
-            if (t <= last_instant)
-                timeline[t][best]='*';
-        finish_time[best]=time + srv;
-        turnaround[best]= finish_time[best]-processes[best].arrival;
-        norm_turn[best]=(double)turnaround[best] / srv;
-        done[best] =true;
-        completed++;
+        const int srv=processes[best].serviceOrPriority;
+        const int end =std::min(time + srv, horizon);
+        std::fill(schedule.running.begin()+time,
+                  schedule.running.begin()+end, best);
+        schedule.finish[best]=time + srv;
+        done[best]=true;
+        ++completed;
         time += srv;
     }
-    fill_waiting_dots();
-}
-//for daviddd
-
-void FB1()  {}
-void FB2i() {}
-void Aging(int q) { }
-
-//output stuff, you should check it and polish it
-void print_trace(int algo_idx, int quantum) {
-    string name;
-    switch (algorithms[algo_idx].first) {
-        case 1: name = "FCFS"; break;
-        case 2: name = "RR-" + to_string(quantum); break;
-        case 3: name = "SPN"; break;
-        case 4: name = "SRT"; break;
-        case 5: name = "HRRN"; break;
-        case 6: name = "FB-1"; break;
-        case 7: name = "FB-2i"; break;
-        case 8: name = "Aging"; break;
-    }
-    //header line
-    cout << name;
-    for (int t = 0; t <= last_instant; ++t)
-        cout << " " << (t % 10);
-    cout << " \n";
-    cout << string(name.size() + 1 + (last_instant+1)*2,'-')<<"\n";
-    for (int p = 0; p < process_count; ++p) {
-        cout << processes[p].name << string(name.size()-processes[p].name.size() + 1, ' ');
-        for (int t = 0; t<=last_instant; ++t)
-            cout << "|"<<timeline[t][p];
-        cout << "| \n";
-    }
-    cout << string(name.size()+1+(last_instant + 1) * 2, '-') << "\n\n";
+    return schedule;
 }
 
-void print_stats(int algo_idx, int quantum) {
-    string name;
-    switch (algorithms[algo_idx].first) {
-        case 1: name = "FCFS"; break;
-        case 2: name = "RR-" + to_string(quantum); break;
-        case 3: name = "SPN"; break;
-        case 4: name = "SRT"; break;
-        case 5: name = "HRRN"; break;
-        case 6: name = "FB-1"; break;
-        case 7: name = "FB-2i"; break;
-        case 8: name = "Aging"; break;
-    }
-
-    cout << name << "\n";
-    cout << "Process    |";
-    for (auto& p : processes) cout <<"  " <<p.name <<"  |";
-    cout << "\n";
-    cout << "arrival    |";
-    for (auto& p : processes) cout <<"  " <<p.arrival <<"  |";
-    cout << "\n";
-    cout << "service    |";
-    for (auto& p : processes) cout << "  " << p.service << "  |";
-    cout << " Mean|\n";
-    cout << "finish     |";
-    for (int f : finish_time) cout << " " << setw(2) << f << "  |";
-    cout << "-----|\n";
-    cout << "turnaround |";
-    double sum_tat = 0;
-    for (int tat : turnaround) {
-        cout << " " << setw(2) << tat << "  |";
-        sum_tat += tat;
-    }
-    cout <<fixed<<setprecision(2)<<setw(5)<<(sum_tat / process_count)<<"|\n";
-    cout << "NormTurn   |";
-    double sum_nt = 0;
-    for (double nt : norm_turn) {
-        cout << fixed << setprecision(2) << setw(4) << nt << "|";
-        sum_nt += nt;
-    }
-    cout << fixed << setprecision(2) << setw(5) << (sum_nt / process_count) << "|\n\n";
-}
-
-void parse_input() {
-    string line;
-    getline(cin, mode);
-    // trim
-    mode.erase(remove_if(mode.begin(), mode.end(), ::isspace), mode.end());
-    getline(cin, line);
-    stringstream ss(line);
-    string token;
-    while (getline(ss, token, ',')) {
-        size_t dash = token.find('-');
-        if (dash == string::npos) {
-            algorithms.emplace_back(stoi(token), -1);
-        } else {
-            int id = stoi(token.substr(0, dash));
-            int q  = stoi(token.substr(dash + 1));
-            algorithms.emplace_back(id, q);
-        }
-    }
-    cin >> last_instant;
-    cin >> process_count; //no of proccesses
-    cin.ignore(); // consume newline
-
-    processes.resize(process_count);
-    for (int i = 0; i < process_count; ++i) {
-        getline(cin, line);
-        stringstream ps(line);
-        string name;
-        int a, b;
-        char comma;
-        getline(ps, name, ',');
-        ps >> a >> comma >> b;
-        processes[i] = {name, a, b, b}; // service or priority
-    }
+}  // namespace lab6
+//input parsing an' dispatch
+static std::string trim(const std::string& s) {
+    std::size_t b=0;
+    while (b < s.size() && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
+    std::size_t e = s.size();
+    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1])))--e;
+    return s.substr(b, e-b);
 }
 
 int main() {
-    ios::sync_with_stdio(false);
-    cin.tie(nullptr);
-    parse_input();
+    using namespace lab6;
 
-    for (size_t i = 0; i < algorithms.size(); ++i) {
-        reset_state();
-        int id = algorithms[i].first;
-        int q  = algorithms[i].second;
+    std::string mode;
+    std::getline(std::cin, mode);
+    mode = trim(mode);
 
-        switch (id) {
-            case 1: FCFS(); break;
-            case 2: RR(q); break;
-            case 3: SPN(); break;
-            case 4: SRT(); break;
-            case 5: HRRN(); break;
-            case 6: FB1(); break;  //david
-            case 7: FB2i(); break;  //david
-            case 8: Aging(q); break;  //david
+    std::string policyLine;
+    std::getline(std::cin, policyLine);
+    std::vector<Policy> policies;
+    {
+        std::stringstream ss(policyLine);
+        std::string token;
+        while (std::getline(ss, token, ',')) {
+            token = trim(token);
+            if (token.empty()) continue;
+            const auto dash = token.find('-');
+            Policy p;
+            if (dash == std::string::npos){
+                p.id = std::stoi(token);
+                p.quantum =0;
+            } else {
+                p.id =std::stoi(token.substr(0, dash));
+                p.quantum = std::stoi(token.substr(dash + 1));
+            }
+            policies.push_back(p);
+        }
+    }
+
+    int horizon = 0;
+    int n = 0;
+    std::cin >> horizon >> n;
+    std::cin.ignore();  // rest of line
+    std::vector<Process> processes(n);
+    for (int i = 0; i < n; ++i) {
+        std::string line;
+        std::getline(std::cin, line);
+        std::stringstream ps(line);
+        std::string nameStr;
+        int a = 0, b = 0;
+        char comma;
+        std::getline(ps, nameStr, ',');
+        nameStr = trim(nameStr);
+        ps >> a >> comma >> b;
+        processes[i].name = nameStr.empty() ? '?' : nameStr[0];
+        processes[i].arrival = a;
+        processes[i].serviceOrPriority = b;
+    }
+
+    for (const Policy& pol : policies) {
+        Schedule schedule(horizon, processes.size());// default empty
+        switch (pol.id) {
+            case 1: schedule=simulateFCFS(processes, horizon); break;
+            case 2: schedule=simulateRR(processes, horizon, pol.quantum); break;
+            case 3: schedule= simulateSPN(processes, horizon); break;
+            case 4: schedule=simulateSRT(processes, horizon); break;
+            case 5: schedule=simulateHRRN(processes, horizon); break;
+            case 6: schedule=simulateFB1(processes, horizon); break;
+            case 7: schedule =simulateFB2i(processes, horizon); break;
+            case 8: schedule =simulateAging(processes, horizon, pol.quantum); break;
             default: break;
         }
-        if (mode=="trace")
-            print_trace(i,q);
+
+        if (mode == "trace")
+            printTrace(std::cout, pol, processes, schedule);
         else
-            print_stats(i,q);
+            printStats(std::cout, pol, processes, schedule);
     }
     return 0;
 }
